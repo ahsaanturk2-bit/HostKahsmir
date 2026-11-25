@@ -1,0 +1,40 @@
+# Customer data and production files
+/data/
+/backups/
+/logs/
+
+# Dependencies
+node_modules/
+backend/node_modules/
+
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Backups and temporary copies
+*.bak
+*.bak.*
+*.backup
+*.backup-*
+*.before-*
+*.stage1-backup-*
+*.tmp
+
+# Temporary uploads
+backend/tmp-uploads/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Frontend backup directories
+/frontend-backup-*/
