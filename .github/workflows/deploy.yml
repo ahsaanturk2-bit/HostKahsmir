@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   prepare:
-    name: Validate deployment source
+    name: Validate source and test OCI SSH
     runs-on: ubuntu-latest
 
     steps:
@@ -25,17 +25,39 @@ jobs:
 
       - name: Verify project structure
         run: |
-          echo "Checking HostKashmir project..."
-
           test -d backend
           test -d frontend
           test -f backend/package.json
-
           echo "Project structure validation passed."
 
-      - name: Report deployment status
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.OCI_KNOWN_HOSTS }}
         run: |
-          echo "Repository: $GITHUB_REPOSITORY"
-          echo "Branch: $GITHUB_REF_NAME"
-          echo "Commit: $GITHUB_SHA"
-          echo "Production deployment is not enabled yet."
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Test OCI SSH connection
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+        run: |
+          ssh \
+            -i ~/.ssh/id_ed25519 \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$OCI_USER@$OCI_HOST" \
+            'echo "SSH authentication successful"; id; test -d /home/hostkashmir-deploy/incoming && echo "Staging directory verified"'
+
+      - name: Deployment status
+        run: |
+          echo "SSH connection test completed."
+          echo "Production deployment is still disabled."
