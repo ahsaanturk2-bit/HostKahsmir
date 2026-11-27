@@ -1,0 +1,41 @@
+
+name: HostKashmir Deployment
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostkashmir-production
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Validate deployment source
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Verify project structure
+        run: |
+          echo "Checking HostKashmir project..."
+
+          test -d backend
+          test -d frontend
+          test -f backend/package.json
+
+          echo "Project structure validation passed."
+
+      - name: Report deployment status
+        run: |
+          echo "Repository: $GITHUB_REPOSITORY"
+          echo "Branch: $GITHUB_REF_NAME"
+          echo "Commit: $GITHUB_SHA"
+          echo "Production deployment is not enabled yet."
