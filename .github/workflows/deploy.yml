@@ -1,5 +1,5 @@
 
-name: HostKashmir Deployment
+name: HostKashmir Frontend Deployment
 
 on:
   push:
@@ -15,20 +15,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  prepare:
-    name: Validate source and test OCI SSH
+  deploy:
+    name: Deploy frontend to production
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source code
+      - name: Checkout GitHub source
         uses: actions/checkout@v4
 
-      - name: Verify project structure
+      - name: Validate frontend
         run: |
-          test -d backend
-          test -d frontend
-          test -f backend/package.json
-          echo "Project structure validation passed."
+          test -s frontend/index.html
+          test -s frontend/app.js
+          test -s frontend/style.css
+
+          if find frontend -type l -print -quit | grep -q .; then
+            echo "Symbolic links are not allowed."
+            exit 1
+          fi
+
+          echo "Frontend validation passed."
 
       - name: Configure SSH
         env:
@@ -44,20 +50,39 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Test OCI SSH connection
+      - name: Prepare staging directory
         env:
           OCI_HOST: ${{ secrets.OCI_HOST }}
           OCI_USER: ${{ secrets.OCI_USER }}
         run: |
-          ssh \
-            -i ~/.ssh/id_ed25519 \
+          ssh -i ~/.ssh/id_ed25519 \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             "$OCI_USER@$OCI_HOST" \
-            'echo "SSH authentication successful"; id; test -d /home/hostkashmir-deploy/incoming && echo "Staging directory verified"'
+            'mkdir -p /home/hostkashmir-deploy/incoming/frontend'
 
-      - name: Deployment status
+      - name: Transfer complete frontend
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
         run: |
-          echo "SSH connection test completed."
-          echo "Production deployment is still disabled."
+          rsync -az --delete --no-links \
+            -e "ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes" \
+            frontend/ \
+            "$OCI_USER@$OCI_HOST:/home/hostkashmir-deploy/incoming/frontend/"
+
+      - name: Deploy frontend
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$OCI_USER@$OCI_HOST" \
+            'sudo -n /usr/local/sbin/hostkashmir-deploy-frontend'
+
+      - name: Deployment completed
+        run: echo "HostKashmir frontend deployment completed."
