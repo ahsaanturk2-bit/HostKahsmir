@@ -1,354 +1,62 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#4c1d95">
-  <title>HostKashmir — Hosting Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102d25">
+  <meta name="description" content="Deploy and manage your websites with HostKashmir.">
+  <title>HostKashmir — Website workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
-
-  <style>
-    body {
-      background: #f5f3ff !important;
-    }
-
-    .sidebar {
-      background: #2e1065 !important;
-      color: #ffffff !important;
-    }
-
-    .sidebar .brand,
-    .sidebar .nav-link,
-    .sidebar .nav-label,
-    .sidebar .sidebar-footer,
-    .sidebar .support-card {
-      color: #ffffff !important;
-    }
-
-    .sidebar .nav-link.active {
-      background: #6d28d9 !important;
-    }
-
-    .topbar {
-      background: #ffffff !important;
-      border-bottom: 2px solid #ddd6fe !important;
-    }
-
-    .content {
-      background: #f5f3ff !important;
-    }
-
-    .welcome-row h1,
-    .page-heading h1 {
-      color: #4c1d95 !important;
-    }
-
-    .green-dot {
-      color: #9333ea !important;
-    }
-
-    .stat-card {
-      background: #ffffff !important;
-      border: 2px solid #ddd6fe !important;
-      border-radius: 16px !important;
-      box-shadow: 0 5px 18px rgba(76, 29, 149, 0.08) !important;
-    }
-
-    .stat-number {
-      color: #6d28d9 !important;
-    }
-
-    .panel {
-      background: #ffffff !important;
-      border: 2px solid #ddd6fe !important;
-      border-radius: 16px !important;
-    }
-
-    .primary-button {
-      background: #7c3aed !important;
-      border-color: #7c3aed !important;
-      color: #ffffff !important;
-    }
-
-    .primary-button:hover {
-      background: #5b21b6 !important;
-    }
-
-    .text-link {
-      color: #7c3aed !important;
-    }
-
-    .deployment-test-banner {
-      background: #ede9fe !important;
-      color: #4c1d95 !important;
-      border: 2px solid #8b5cf6 !important;
-      padding: 16px !important;
-      margin: 18px 0 !important;
-      border-radius: 12px !important;
-      font-weight: 800 !important;
-      text-align: center !important;
-    }
-  </style>
 </head>
-
 <body>
-  <div id="authScreen" class="auth-screen" hidden>
-    <form id="authForm" class="auth-card">
-      <div class="brand-mark">H</div>
-      <p class="eyebrow">HOSTKASHMIR ACCOUNT</p>
-      <h1 id="authTitle">Sign in to HostKashmir</h1>
-      <p id="authDescription" class="muted">Enter your email address. We will send you a one-time verification code.</p>
-      <label for="authEmail">Email address</label>
-      <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
-      <div id="otpGroup" hidden>
-        <label for="authCode">6-digit verification code</label>
-        <input id="authCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456">
-      </div>
-      <button id="authSubmit" class="primary-button full-width" type="submit">Send verification code</button>
-      <button id="authBack" class="text-button full-width" type="button" hidden>Use a different email</button>
-      <p id="authMessage" class="form-message" role="status" aria-live="polite"></p>
-    </form>
-  </div>
-
+  <div id="authScreen" class="auth-screen" hidden><form id="authForm" class="auth-card">
+    <a class="brand" href="#dashboard"><span class="brand-mark">H</span><span><strong>HostKashmir</strong><small>YOUR WEB, YOUR WAY</small></span></a>
+    <div class="auth-art" aria-hidden="true">&lt;/&gt;</div><p class="eyebrow">WELCOME TO YOUR WORKSPACE</p>
+    <h1 id="authTitle">Sign in to your account</h1><p id="authDescription" class="muted">Enter your email and we’ll send you a secure, one-time sign-in code.</p>
+    <label for="authEmail">Email address</label><input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
+    <div id="otpGroup" hidden><label for="authCode">6-digit verification code</label><input id="authCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456"></div>
+    <button id="authSubmit" class="primary-button full-width" type="submit">Email me a sign-in code <span>→</span></button><button id="authBack" class="text-button full-width" type="button" hidden>← Use a different email</button>
+    <p id="authMessage" class="form-message" role="status" aria-live="polite"></p><p class="auth-note">Secure passwordless sign-in. Your code expires after 10 minutes.</p>
+  </form></div>
   <div class="app" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#dashboard">
-        <div class="brand-mark">H</div>
-        <div><strong>Host Kashmir</strong><small>STATIC HOSTING</small></div>
-      </a>
-
-      <div class="nav-label">WORKSPACE</div>
-      <nav>
-        <a href="#dashboard" class="nav-link active" data-page="dashboard">▦ &nbsp; Dashboard</a>
-        <a href="#websites" class="nav-link" data-page="websites">▣ &nbsp; My Websites</a>
-        <a href="#deploy" class="nav-link" data-page="deploy">↑ &nbsp; Deploy Website</a>
-        <a href="#versions" class="nav-link" data-page="versions">◷ &nbsp; Version History</a>
-      </nav>
-
-      <div class="nav-label settings-label">PREFERENCES</div>
-      <nav>
-        <a href="#settings" class="nav-link" data-page="settings">⚙ &nbsp; Website Settings</a>
-        <a href="#account" class="nav-link" data-page="account">♙ &nbsp; My Account</a>
-      </nav>
-
-      <div class="sidebar-bottom">
-        <div class="support-card">
-          <strong>Need help?</strong>
-          <p>Contact our support team for help with your hosted websites.</p>
-          <a href="mailto:info@gulfvs.com">info@gulfvs.com</a>
-        </div>
-        <div class="sidebar-footer">Made with care in Kashmir with Love</div>
-      </div>
+      <a class="brand" href="#dashboard"><span class="brand-mark">H</span><span><strong>HostKashmir</strong><small>WEBSITE WORKSPACE</small></span></a>
+      <div class="workspace-switch"><span class="workspace-icon">⌂</span><span><small>WORKSPACE</small><strong>My projects</strong></span></div>
+      <div class="nav-label">OVERVIEW</div><nav aria-label="Main navigation">
+        <a href="#dashboard" class="nav-link active" data-page="dashboard"><span>▦</span>Dashboard</a><a href="#websites" class="nav-link" data-page="websites"><span>▣</span>My websites</a><a href="#deploy" class="nav-link" data-page="deploy"><span>↥</span>Deploy a site</a><a href="#versions" class="nav-link" data-page="versions"><span>◷</span>Version history</a>
+      </nav><div class="nav-label settings-label">PREFERENCES</div><nav aria-label="Preferences"><a href="#settings" class="nav-link" data-page="settings"><span>⚙</span>Website settings</a><a href="#account" class="nav-link" data-page="account"><span>♙</span>My account</a></nav>
+      <div class="sidebar-bottom"><div class="support-card"><strong>Need a hand?</strong><p>Questions about your website? We’re here to help.</p><a href="mailto:info@gulfvs.com">Contact support ↗</a></div><div class="sidebar-footer">● &nbsp; Made with care in Kashmir</div></div>
     </aside>
-
-    <main class="main">
-      <header class="topbar">
-        <button class="menu-button" id="menuButton" type="button" aria-label="Open menu">☰</button>
-        <div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb">Dashboard</strong></div>
-        <div class="top-actions">
-          <span class="plan-label">FREE PLAN</span>
-          <span id="userAvatar" class="avatar">U</span>
-        </div>
-      </header>
-
+    <main class="main"><header class="topbar"><div class="topbar-left"><button class="menu-button" id="menuButton" type="button" aria-label="Open menu">☰</button><div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb">Dashboard</strong></div></div><div class="top-actions"><span class="plan-label">✦ &nbsp;FREE PLAN</span><button class="user-menu" data-go="account" type="button"><span id="userAvatar" class="avatar">U</span><span id="userMenuEmail">Account</span></button></div></header>
       <div class="content">
-        <section class="page active" id="page-dashboard">
-          <div class="welcome-row">
-            <div>
-              <div class="eyebrow">YOUR HOSTING WORKSPACE</div>
-              <h1>Welcome back<span class="green-dot">.</span></h1>
-              <p class="muted" id="welcomeEmail">Manage your websites and deployments.</p>
-            </div>
-            <button class="primary-button" data-go="deploy">＋ Deploy a website</button>
-          </div>
-
-          <div class="deployment-test-banner">
-            LIVE DEPLOYMENT TEST — PURPLE THEME — 27 NOVEMBER 2026
-          </div>
-
-          <div class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-top"><span>Websites</span><span>▣</span></div>
-              <div class="stat-number" id="statWebsites">—</div>
-              <div class="stat-note">Your website allowance: 5</div>
-            </div>
-
-            <div class="stat-card">
-              <div class="stat-top"><span>Storage used</span><span>◫</span></div>
-              <div class="stat-number" id="statStorage">—</div>
-              <div class="progress"><span id="storageProgress"></span></div>
-              <div class="stat-note" id="storageNote">Account storage: 100 MB</div>
-            </div>
-
-            <div class="stat-card">
-              <div class="stat-top"><span>Deployments</span><span>↗</span></div>
-              <div class="stat-number" id="statDeployments">—</div>
-              <div class="stat-note">Recorded website versions</div>
-            </div>
-
-            <div class="stat-card">
-              <div class="stat-top"><span>Plan</span><span>✦</span></div>
-              <div class="stat-number plan-number">Free</div>
-              <div class="stat-note">Current hosting plan</div>
-            </div>
-          </div>
-
-          <div class="section-heading">
-            <div>
-              <h2>Your websites</h2>
-              <p class="muted">Websites currently attached to your account.</p>
-            </div>
-            <a href="#websites" class="text-link" data-go="websites">View all websites →</a>
-          </div>
-
-          <div class="website-grid" id="dashboardWebsites"></div>
-
-          <div class="panel">
-            <div class="panel-heading">
-              <div>
-                <h3>Recent deployments</h3>
-                <p class="muted">Latest versions recorded for your websites.</p>
-              </div>
-            </div>
-            <div id="recentActivity" class="empty-state">Loading account activity…</div>
-          </div>
+        <section class="page active" id="page-dashboard"><div class="welcome-row"><div><div class="eyebrow">YOUR HOSTING WORKSPACE</div><h1>Good to see you<span class="green">.</span></h1><p class="muted" id="welcomeEmail">Everything you need to publish and manage your websites.</p></div><button class="primary-button" data-go="deploy">＋ Deploy a website</button></div>
+          <div class="hero-banner"><div><span class="hero-kicker">● &nbsp;YOUR NEXT IDEA STARTS HERE</span><h2>A little space for<br>something <em>great.</em></h2><p>Publish a page, launch a project, or bring your next idea online.</p><button class="hero-link" data-go="websites">Explore your websites →</button></div><div class="hero-orb" aria-hidden="true">H</div></div>
+          <div class="stats-grid"><article class="stat-card"><div class="stat-top">Websites <span>▣</span></div><div class="stat-number" id="statWebsites">—</div><div class="stat-note" id="websiteAllowance">Up to 5 websites</div></article><article class="stat-card"><div class="stat-top">Storage used <span>◫</span></div><div class="stat-number" id="statStorage">—</div><div class="progress"><span id="storageProgress"></span></div><div class="stat-note" id="storageNote">of 100 MB available</div></article><article class="stat-card"><div class="stat-top">Deployments <span>↗</span></div><div class="stat-number" id="statDeployments">—</div><div class="stat-note">Published versions across your sites</div></article><article class="stat-card"><div class="stat-top">Your plan <span>✦</span></div><div class="stat-number">Free</div><div class="stat-note">Simple hosting, ready to go</div></article></div>
+          <div class="section-heading"><div><h2>Your websites</h2><p class="muted">A quick look at what you’ve been building.</p></div><a href="#websites" class="text-link" data-go="websites">All websites →</a></div><div class="website-grid" id="dashboardWebsites"></div>
+          <div class="panel"><div class="panel-heading"><div><h3>Recent deployments</h3><p class="muted">Your latest published updates.</p></div><a class="text-link" href="#versions" data-go="versions">View history →</a></div><div id="recentActivity" class="empty-state">Loading recent activity…</div></div>
         </section>
-
-        <section class="page" id="page-websites">
-          <div class="page-heading">
-            <div>
-              <div class="eyebrow">YOUR PROJECTS</div>
-              <h1>My Websites</h1>
-              <p class="muted">Create and manage your static websites.</p>
-            </div>
-            <button class="primary-button" id="showCreateWebsite">＋ New website</button>
-          </div>
-
-          <div class="panel create-website-panel" id="createWebsitePanel" hidden>
-            <h2>Create a website</h2>
-            <p class="muted">Choose a unique subdomain for your new website.</p>
-            <form id="createWebsiteForm">
-              <div class="form-group">
-                <label for="newSubdomain">Website subdomain</label>
-                <div class="subdomain-input-row">
-                  <input id="newSubdomain" name="subdomain" minlength="3" maxlength="30" pattern="[a-zA-Z0-9]+([a-zA-Z0-9-]*[a-zA-Z0-9])?" placeholder="my-website" required>
-                  <span class="subdomain-suffix">.hostkashmir.gulfvs.com</span>
-                </div>
-                <small>3–30 characters. Letters, numbers and hyphens; no hyphen at either end.</small>
-              </div>
-              <div class="form-group">
-                <label for="newVisibility">Website visibility</label>
-                <select id="newVisibility" name="visibility">
-                  <option value="public">Public</option>
-                  <option value="private">Private</option>
-                </select>
-              </div>
-              <div class="form-actions">
-                <button class="primary-button" id="createWebsiteButton" type="submit">Create website →</button>
-                <button class="small-button" id="cancelCreateWebsite" type="button">Cancel</button>
-              </div>
-              <p class="form-message" id="createWebsiteMessage" role="status"></p>
-            </form>
-          </div>
-
-          <div class="panel api-status-panel" id="websiteApiStatus" role="status">Loading your websites…</div>
-          <div class="website-grid" id="allWebsites"></div>
+        <section class="page" id="page-websites"><div class="page-heading"><div><div class="eyebrow">YOUR PROJECTS</div><h1>My websites</h1><p class="muted">Your sites, all in one place. Make changes whenever inspiration strikes.</p></div><button class="primary-button" id="showCreateWebsite">＋ New website</button></div>
+          <div class="toolbar"><input id="websiteSearch" type="search" placeholder="⌕  Search websites…" aria-label="Search websites"><span id="websiteCount"></span></div>
+          <div class="panel create-website-panel" id="createWebsitePanel" hidden><div class="panel-heading"><div><h2>Create a website</h2><p class="muted">Choose an address for your new project.</p></div><button class="icon-button" id="closeCreateWebsite" aria-label="Close" type="button">×</button></div><form id="createWebsiteForm"><div class="form-row"><div class="form-group form-grow"><label for="newSubdomain">Website address</label><div class="subdomain-input-row"><input id="newSubdomain" name="subdomain" minlength="3" maxlength="30" pattern="[a-zA-Z0-9]+([a-zA-Z0-9-]*[a-zA-Z0-9])?" placeholder="my-website" required><span>.hostkashmir.gulfvs.com</span></div><small>3–30 characters; letters, numbers, and hyphens.</small></div><div class="form-group visibility-field"><label for="newVisibility">Visibility</label><select id="newVisibility" name="visibility"><option value="public">Public</option><option value="private">Private</option></select></div></div><div class="form-actions"><button class="primary-button" id="createWebsiteButton" type="submit">Create website →</button><button class="text-button" id="cancelCreateWebsite" type="button">Cancel</button></div><p class="form-message" id="createWebsiteMessage" role="status"></p></form></div>
+          <div class="website-grid" id="allWebsites"></div><div class="empty-state" id="websiteEmpty" hidden>No websites match your search.</div>
         </section>
-
-        <section class="page" id="page-deploy">
-          <div class="page-heading">
-            <div>
-              <div class="eyebrow">PUBLISH YOUR PROJECT</div>
-              <h1>Deploy Website</h1>
-              <p class="muted">Upload a ZIP archive containing your built static website.</p>
-            </div>
-          </div>
-
-          <div class="panel deploy-panel">
-            <h2>Upload your website</h2>
-            <div class="form-group">
-              <label for="deployWebsite">Choose website</label>
-              <select id="deployWebsite" required>
-                <option value="">Select a website</option>
-              </select>
-            </div>
-            <label class="upload-zone" for="zipFile">
-              <div class="upload-icon">↑</div>
-              <strong>Choose your ZIP file</strong>
-              <span>ZIP archive containing index.html at its root</span>
-              <small>Maximum upload size: 50 MB</small>
-            </label>
-            <input type="file" id="zipFile" accept=".zip,application/zip" hidden>
-            <p id="selectedFile" class="muted">No file selected.</p>
-            <button class="primary-button" id="deployButton" type="button">Deploy website →</button>
-            <p id="deployMessage" class="form-message" role="status" aria-live="polite"></p>
-          </div>
+        <section class="page" id="page-deploy"><div class="page-heading"><div><div class="eyebrow">MAKE IT LIVE</div><h1>Deploy a website</h1><p class="muted">Upload one HTML page, a complete folder, or an existing ZIP.</p></div></div>
+          <div class="deploy-layout"><div class="panel deploy-panel"><div class="step-heading"><span>01</span><div><h2>Choose where to publish</h2><p class="muted">Select the website receiving this update.</p></div></div><div class="form-group"><label for="deployWebsite">Your website</label><select id="deployWebsite" required><option value="">Select a website</option></select></div>
+            <div class="step-heading upload-step"><span>02</span><div><h2>Choose what to upload</h2><p class="muted">Pick a page, folder, or ZIP archive.</p></div></div>
+            <div class="upload-options"><label class="upload-option" for="singleFile"><b>&lt;/&gt;</b><strong>One HTML page</strong><small>Upload an .html file</small></label><input type="file" id="singleFile" accept=".html,.htm,text/html" hidden><label class="upload-option" for="folderFiles"><b>▧</b><strong>Website folder</strong><small>HTML, CSS, images & more</small></label><input type="file" id="folderFiles" webkitdirectory directory multiple hidden><label class="upload-option" for="zipFile"><b>⇧</b><strong>Existing ZIP</strong><small>Already have an archive?</small></label><input type="file" id="zipFile" accept=".zip,application/zip" hidden></div>
+            <div class="upload-hint">ⓘ &nbsp; Your page or folder needs an <code>index.html</code> at the top level. Folders are packaged securely in your browser.</div><div id="uploadPreview" class="upload-preview" hidden><div class="preview-heading"><span>▤</span><div><strong id="selectedFile"></strong><small id="selectedMeta"></small></div><button id="clearUpload" class="icon-button" type="button" aria-label="Remove upload">×</button></div><div id="fileList" class="file-list"></div></div>
+            <button class="primary-button deploy-submit" id="deployButton" type="button" disabled>Choose a website and files →</button><p id="deployMessage" class="form-message" role="status" aria-live="polite"></p></div>
+            <aside class="deploy-aside"><div class="aside-art" aria-hidden="true">&lt;/&gt;</div><h3>Ready when you are</h3><p>Your live website stays online while the new version is being prepared.</p><hr><strong>Helpful tip</strong><p>Keep images and stylesheets in the same folder structure as your HTML. Every successful deployment is saved in version history.</p></aside></div>
         </section>
-
-        <section class="page" id="page-versions">
-          <div class="page-heading">
-            <div>
-              <div class="eyebrow">DEPLOYMENT HISTORY</div>
-              <h1>Version History</h1>
-              <p class="muted">Review previous deployments and restore a release.</p>
-            </div>
-          </div>
-
-          <div class="panel">
-            <div class="form-group">
-              <label for="versionWebsite">Choose website</label>
-              <select id="versionWebsite">
-                <option value="">Select a website</option>
-              </select>
-            </div>
-            <div id="versionList" class="empty-state">Select a website to view its versions.</div>
-          </div>
-        </section>
-
-        <section class="page" id="page-settings">
-          <div class="page-heading">
-            <div>
-              <div class="eyebrow">WEBSITE PREFERENCES</div>
-              <h1>Website Settings</h1>
-              <p class="muted">Manage your website address and visibility.</p>
-            </div>
-          </div>
-
-          <div class="panel">
-            <div class="form-group">
-              <label for="settingsWebsite">Choose website</label>
-              <select id="settingsWebsite">
-                <option value="">Select a website</option>
-              </select>
-            </div>
-            <div id="settingsDetails" class="empty-state">Select a website to manage its settings.</div>
-          </div>
-        </section>
-
-        <section class="page" id="page-account">
-          <div class="page-heading">
-            <div>
-              <div class="eyebrow">YOUR PROFILE</div>
-              <h1>My Account</h1>
-              <p class="muted">Your HostKashmir account details.</p>
-            </div>
-          </div>
-
-          <div class="panel account-panel">
-            <div class="account-avatar" id="accountAvatar">U</div>
-            <h2 id="accountEmail">Loading…</h2>
-            <p class="muted">Email-verified HostKashmir account</p>
-            <div class="account-row"><span>Account status</span><strong id="accountStatus">Verified</strong></div>
-            <div class="account-row"><span>Hosting plan</span><strong>Free</strong></div>
-            <button id="logoutButton" class="danger-button" type="button">Sign out</button>
-          </div>
-        </section>
+        <section class="page" id="page-versions"><div class="page-heading"><div><div class="eyebrow">YOUR RELEASES</div><h1>Version history</h1><p class="muted">Every deployment is saved here, so you can always go back.</p></div></div><div class="panel"><div class="form-group history-select"><label for="versionWebsite">Website</label><select id="versionWebsite"><option value="">Select a website</option></select></div><div id="versionList" class="empty-state">Choose a website to see its deployment history.</div></div></section>
+        <section class="page" id="page-settings"><div class="page-heading"><div><div class="eyebrow">MAKE IT YOURS</div><h1>Website settings</h1><p class="muted">Manage your website address and who can see it.</p></div></div><div class="panel"><div class="form-group history-select"><label for="settingsWebsite">Website</label><select id="settingsWebsite"><option value="">Select a website</option></select></div><div id="settingsDetails" class="empty-state">Choose a website to manage its settings.</div></div></section>
+        <section class="page" id="page-account"><div class="page-heading"><div><div class="eyebrow">YOUR PROFILE</div><h1>My account</h1><p class="muted">Your account details and sign-in information.</p></div></div><div class="panel account-panel"><div class="account-profile"><span class="account-avatar" id="accountAvatar">U</span><div><h2 id="accountEmail">Loading…</h2><p class="muted">Verified HostKashmir account</p></div></div><div class="account-row"><span>Account status</span><strong id="accountStatus">Active</strong></div><div class="account-row"><span>Hosting plan</span><strong>Free plan</strong></div><div class="account-row"><span>Website allowance</span><strong>Up to 5 websites</strong></div><button id="logoutButton" class="danger-button" type="button">Sign out →</button></div></section>
       </div>
     </main>
-  </div>
-
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div><div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
