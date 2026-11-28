@@ -1,0 +1,53 @@
+name: Validate HostKashmir redesign
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - ".github/workflows/validate-redesign.yml"
+  push:
+    branches: ["redesign/professional-platform"]
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - ".github/workflows/validate-redesign.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-redesign-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  syntax:
+    name: JavaScript syntax and dependency integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Check customer frontend JavaScript
+        run: node --check frontend/app.js
+
+      - name: Check backend JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            node --check "$file"
+          done < <(find backend -maxdepth 1 -type f -name '*.js' -print0)
