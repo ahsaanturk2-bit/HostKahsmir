@@ -103,6 +103,12 @@ function createApp(options = {}) {
 
   // Separate administrator authentication. The password is supplied only
   // through the backend environment and is never embedded in frontend code.
+  app.use('/api/admin', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+
   const adminSessions = new Map();
   const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
