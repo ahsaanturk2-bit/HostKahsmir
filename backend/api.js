@@ -190,6 +190,16 @@ function createApp(options = {}) {
     const websites=db.prepare(\`SELECT w.id,w.subdomain,w.visibility,w.status,w.created_at createdAt,COUNT(v.id) deploymentCount,COALESCE(SUM(v.storage_bytes),0) storageBytes FROM websites w LEFT JOIN website_versions v ON v.website_id=w.id WHERE w.user_id=? GROUP BY w.id ORDER BY w.created_at DESC\`).all(id);
     res.json({success:true,user,websites});
   });
+  app.patch('/api/admin/users/:id/profile',requireAdmin,(req,res)=>{
+    const id=parseId(req.params.id,'user ID'), body=req.body||{};
+    const name=typeof body.name==='string'?body.name.trim().replace(/\s+/g,' '):null;
+    const phone=typeof body.phone==='string'?body.phone.trim():null;
+    if(name===null||name.length<2||name.length>80||phone===null||phone.length>30|| (phone && !/^\+?[0-9 ()-]{7,30}$/.test(phone)))
+      return res.status(400).json({success:false,error:{code:'INVALID_INPUT',message:'Enter a valid name and phone number (or leave phone blank).'}});
+    const r=db.prepare('UPDATE users SET name=?,phone=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(name,phone||null,id);
+    if(!r.changes)return res.status(404).json({success:false,error:{code:'USER_NOT_FOUND',message:'Customer not found.'}});
+    logAdmin('customer_profile_updated','user',id);res.json({success:true});
+  });
   app.patch('/api/admin/users/:id/status',requireAdmin,(req,res)=>{
     const id=parseId(req.params.id,'user ID'), status=req.body&&req.body.status;
     if(!['active','suspended'].includes(status))return res.status(400).json({success:false,error:{code:'INVALID_INPUT',message:'Status must be active or suspended.'}});
