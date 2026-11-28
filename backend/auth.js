@@ -24,6 +24,18 @@ function normalizeEmail(value) {
   return email;
 }
 
+
+function validateName(value) {
+  const name = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  if (!name) {
+    throw new AuthError(400, 'NAME_REQUIRED', 'Please enter your full name to finish setting up your account.');
+  }
+  if (name.length < 2 || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) {
+    throw new AuthError(400, 'INVALID_NAME', 'Your name must be between 2 and 80 characters.');
+  }
+  return name;
+}
+
 function cookieValue(header, name) {
   if (!header) return null;
   for (const item of header.split(';')) {
@@ -66,6 +78,13 @@ function createAuth(db) {
     CREATE INDEX IF NOT EXISTS idx_sessions_expires_at
       ON sessions(expires_at);
   `);
+
+
+  // Safely migrate existing production databases without deleting customer data.
+  const userColumns = db.prepare('PRAGMA table_info(users)').all();
+  if (!userColumns.some(column => column.name === 'name')) {
+    db.exec('ALTER TABLE users ADD COLUMN name TEXT');
+  }
 
   const insertOtp = db.prepare(`
     INSERT INTO email_otps(email, code_hash, salt, expires_at, attempts, last_sent_at)
@@ -171,7 +190,7 @@ function createAuth(db) {
     return crypto.createHash('sha256').update(token).digest('hex');
   }
 
-  function verifyOtp(value, suppliedCode) {
+  function verifyOtp(value, suppliedCode, suppliedName) {
     const email = normalizeEmail(value);
 
     if (!email || typeof suppliedCode !== 'string' ||
@@ -211,7 +230,7 @@ function createAuth(db) {
 
     const createAccountAndSession = db.transaction(() => {
       let user = db.prepare(`
-        SELECT id, email, status
+        SELECT id, email, name, status
         FROM users
         WHERE email = ?
       `).get(email);
@@ -221,16 +240,26 @@ function createAuth(db) {
       }
 
       if (!user) {
+        const name = validateName(suppliedName);
         const result = db.prepare(`
-          INSERT INTO users(email, email_verified, status)
-          VALUES (?, 1, 'active')
-        `).run(email);
+          INSERT INTO users(name, email, email_verified, status)
+          VALUES (?, ?, 1, 'active')
+        `).run(name, email);
 
         user = {
           id: Number(result.lastInsertRowid),
           email,
+          name,
           status: 'active'
         };
+      } else if (!user.name) {
+        const name = validateName(suppliedName);
+        db.prepare(`
+          UPDATE users
+          SET name = ?, email_verified = 1, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).run(name, user.id);
+        user.name = name;
       } else {
         db.prepare(`
           UPDATE users
@@ -258,6 +287,7 @@ function createAuth(db) {
         user: {
           id: user.id,
           email: user.email,
+          name: user.name,
           emailVerified: true
         }
       };
@@ -303,7 +333,7 @@ function createAuth(db) {
     }
 
     const user = db.prepare(`
-      SELECT u.id, u.email, u.email_verified, u.status, s.expires_at
+      SELECT u.id, u.email, u.name, u.email_verified, u.status, s.expires_at
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ?
@@ -316,8 +346,22 @@ function createAuth(db) {
     return {
       id: user.id,
       email: user.email,
+      name: user.name,
       emailVerified: true
     };
+  }
+
+  function updateName(req, value) {
+    const name = validateName(value);
+    const user = currentUser(req);
+
+    db.prepare(`
+      UPDATE users
+      SET name = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(name, user.id);
+
+    return { ...user, name };
   }
 
   function logout(req) {
@@ -333,6 +377,7 @@ function createAuth(db) {
     verifyOtp,
     authenticate,
     currentUser,
+    updateName,
     logout,
     AuthError
   };
