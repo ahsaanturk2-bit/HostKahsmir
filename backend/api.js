@@ -3,7 +3,7 @@ const helmet = require('helmet');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
-const { randomUUID, randomBytes, createHash, timingSafeEqual } = require('crypto');
+const { randomUUID, randomBytes, createHash, timingSafeEqual, scryptSync } = require('crypto');
 
 const db = require('./database');
 const storage = require('./storage');
@@ -111,116 +111,126 @@ function createApp(options = {}) {
 
   const adminSessions = new Map();
   const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+  const sitesRoot = path.resolve(__dirname, '../data/sites');
+  db.exec(\`
+    CREATE TABLE IF NOT EXISTS admin_credentials (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, password_hash TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS admin_activity (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT, target_id INTEGER, details TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  \`);
+  if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'phone')) db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
+  if (!db.prepare('SELECT id FROM admin_credentials WHERE id=1').get() && process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length >= 16) {
+    const salt = randomBytes(16).toString('hex');
+    db.prepare('INSERT INTO admin_credentials(id,salt,password_hash) VALUES(1,?,?)').run(salt, scryptSync(process.env.ADMIN_PASSWORD,salt,64).toString('hex'));
+  }
 
   function readCookie(req, name) {
-    const header = req.headers.cookie || '';
-    for (const part of header.split(';')) {
-      const index = part.indexOf('=');
-      if (index < 0 || part.slice(0, index).trim() !== name) continue;
-      try { return decodeURIComponent(part.slice(index + 1).trim()); }
-      catch { return null; }
+    for (const part of (req.headers.cookie || '').split(';')) {
+      const i=part.indexOf('=');
+      if(i>=0 && part.slice(0,i).trim()===name) { try{return decodeURIComponent(part.slice(i+1).trim());}catch{return null;} }
     }
     return null;
   }
-
-  function requireAdmin(req, res, next) {
-    const token = readCookie(req, 'hk_admin_session');
-    if (!token || token.length > 200) {
-      return res.status(401).json({ success: false, error: { code: 'ADMIN_UNAUTHENTICATED', message: 'Administrator sign-in is required.' } });
-    }
-    const key = createHash('sha256').update(token).digest('hex');
-    const session = adminSessions.get(key);
-    if (!session || session.expiresAt <= Date.now()) {
-      adminSessions.delete(key);
-      return res.status(401).json({ success: false, error: { code: 'ADMIN_UNAUTHENTICATED', message: 'Administrator session expired.' } });
-    }
+  function requireAdmin(req,res,next) {
+    const token=readCookie(req,'hk_admin_session');
+    if(!token || token.length>200) return res.status(401).json({success:false,error:{code:'ADMIN_UNAUTHENTICATED',message:'Administrator sign-in is required.'}});
+    const key=createHash('sha256').update(token).digest('hex'), session=adminSessions.get(key);
+    if(!session || session.expiresAt<=Date.now()){adminSessions.delete(key);return res.status(401).json({success:false,error:{code:'ADMIN_UNAUTHENTICATED',message:'Administrator session expired.'}});}
     next();
   }
-
-  const adminLoginLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 5,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    message: { success: false, error: { code: 'ADMIN_RATE_LIMITED', message: 'Too many sign-in attempts. Try again later.' } }
-  });
-
-  app.post('/api/admin/login', adminLoginLimiter, (req, res) => {
+  function logAdmin(action,type=null,id=null,details=null){
+    db.prepare('INSERT INTO admin_activity(action,target_type,target_id,details) VALUES(?,?,?,?)').run(action,type,id,details?JSON.stringify(details):null);
+  }
+  function issueAdminSession(res){
+    const token=randomBytes(32).toString('base64url'), expiresAt=Date.now()+ADMIN_SESSION_TTL_MS;
+    adminSessions.set(createHash('sha256').update(token).digest('hex'),{expiresAt});
+    res.setHeader('Set-Cookie',\`hk_admin_session=\${encodeURIComponent(token)}; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Expires=\${new Date(expiresAt).toUTCString()}\`);
+    return expiresAt;
+  }
+  const adminLoginLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:'draft-8',legacyHeaders:false});
+  app.post('/api/admin/login',adminLoginLimiter,(req,res)=>{
     checkAuthOrigin(req);
-    const configured = process.env.ADMIN_PASSWORD;
-    const supplied = req.body && req.body.password;
-    if (!configured || configured.length < 16) {
-      return res.status(503).json({ success: false, error: { code: 'ADMIN_NOT_CONFIGURED', message: 'Administrator access is not configured on the server.' } });
-    }
-    if (typeof supplied !== 'string' || supplied.length > 256) {
-      return res.status(401).json({ success: false, error: { code: 'ADMIN_INVALID_PASSWORD', message: 'Incorrect password.' } });
-    }
-    const expected = Buffer.from(configured, 'utf8');
-    const candidate = Buffer.from(supplied, 'utf8');
-    const valid = expected.length === candidate.length && timingSafeEqual(expected, candidate);
-    if (!valid) {
-      return res.status(401).json({ success: false, error: { code: 'ADMIN_INVALID_PASSWORD', message: 'Incorrect password.' } });
-    }
-
-    const token = randomBytes(32).toString('base64url');
-    const expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
-    const key = createHash('sha256').update(token).digest('hex');
-    adminSessions.set(key, { expiresAt });
-    for (const [sessionKey, session] of adminSessions) {
-      if (session.expiresAt <= Date.now()) adminSessions.delete(sessionKey);
-    }
-    res.setHeader('Set-Cookie', `hk_admin_session=${encodeURIComponent(token)}; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Expires=${new Date(expiresAt).toUTCString()}`);
-    res.json({ success: true, expiresAt });
+    const c=db.prepare('SELECT salt,password_hash FROM admin_credentials WHERE id=1').get(), p=req.body&&req.body.password;
+    if(!c) return res.status(503).json({success:false,error:{code:'ADMIN_NOT_CONFIGURED',message:'Admin credentials are not configured.'}});
+    if(typeof p!=='string'||p.length>256) return res.status(401).json({success:false,error:{code:'ADMIN_INVALID_PASSWORD',message:'Incorrect password.'}});
+    const candidate=scryptSync(p,c.salt,64), expected=Buffer.from(c.password_hash,'hex');
+    if(candidate.length!==expected.length||!timingSafeEqual(candidate,expected)) return res.status(401).json({success:false,error:{code:'ADMIN_INVALID_PASSWORD',message:'Incorrect password.'}});
+    res.json({success:true,expiresAt:issueAdminSession(res)});
   });
-
-  app.get('/api/admin/me', requireAdmin, (_req, res) => {
-    res.json({ success: true, administrator: true });
+  app.get('/api/admin/me',requireAdmin,(_req,res)=>res.json({success:true,administrator:true}));
+  app.post('/api/admin/logout',requireAdmin,(req,res)=>{
+    const t=readCookie(req,'hk_admin_session'); if(t)adminSessions.delete(createHash('sha256').update(t).digest('hex'));
+    res.setHeader('Set-Cookie','hk_admin_session=; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=0');res.json({success:true});
   });
-
-  app.post('/api/admin/logout', requireAdmin, (req, res) => {
-    const token = readCookie(req, 'hk_admin_session');
-    if (token) adminSessions.delete(createHash('sha256').update(token).digest('hex'));
-    res.setHeader('Set-Cookie', 'hk_admin_session=; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=0');
-    res.json({ success: true });
+  app.post('/api/admin/password',requireAdmin,(req,res)=>{
+    checkAuthOrigin(req);
+    const p=req.body||{}, c=db.prepare('SELECT salt,password_hash FROM admin_credentials WHERE id=1').get();
+    if(!c||typeof p.currentPassword!=='string'||typeof p.newPassword!=='string')return res.status(400).json({success:false,error:{code:'INVALID_INPUT',message:'Enter both passwords.'}});
+    const old=scryptSync(p.currentPassword,c.salt,64), expected=Buffer.from(c.password_hash,'hex');
+    if(old.length!==expected.length||!timingSafeEqual(old,expected))return res.status(401).json({success:false,error:{code:'ADMIN_INVALID_PASSWORD',message:'Current password is incorrect.'}});
+    if(p.newPassword.length<16||p.newPassword.length>256)return res.status(400).json({success:false,error:{code:'INVALID_INPUT',message:'New password must be 16–256 characters.'}});
+    const salt=randomBytes(16).toString('hex'), hash=scryptSync(p.newPassword,salt,64).toString('hex');
+    db.prepare('UPDATE admin_credentials SET salt=?,password_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=1').run(salt,hash);
+    adminSessions.clear();logAdmin('admin_password_changed');
+    res.setHeader('Set-Cookie','hk_admin_session=; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=0');
+    res.json({success:true,message:'Password changed. Sign in again.'});
   });
-
-  app.get('/api/admin/overview', requireAdmin, (_req, res) => {
-    const users = db.prepare(`SELECT COUNT(*) AS total,
-      SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
-      SUM(CASE WHEN status = 'suspended' THEN 1 ELSE 0 END) AS suspended
-      FROM users`).get();
-    const websites = db.prepare(`SELECT COUNT(*) AS total,
-      SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
-      SUM(CASE WHEN status = 'suspended' THEN 1 ELSE 0 END) AS suspended
-      FROM websites`).get();
-    const deployments = db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(storage_bytes), 0) AS storageBytes FROM website_versions').get();
-    res.json({ success: true, overview: { users, websites, deployments } });
+  app.get('/api/admin/overview',requireAdmin,(_req,res)=>{
+    const users=db.prepare(\`SELECT COUNT(*) total,SUM(status='active') active,SUM(status='suspended') suspended FROM users\`).get();
+    const websites=db.prepare(\`SELECT COUNT(*) total,SUM(status='active') active,SUM(status='suspended') suspended FROM websites\`).get();
+    const deployments=db.prepare('SELECT COUNT(*) total,COALESCE(SUM(storage_bytes),0) storageBytes FROM website_versions').get();
+    res.json({success:true,overview:{users,websites,deployments}});
   });
-
-  app.get('/api/admin/users', requireAdmin, (_req, res) => {
-    const users = db.prepare(`
-      SELECT u.id, u.name, u.email, u.email_verified AS emailVerified,
-        u.status, u.created_at AS createdAt, COUNT(w.id) AS websiteCount
-      FROM users u LEFT JOIN websites w ON w.user_id = u.id
-      GROUP BY u.id ORDER BY u.created_at DESC LIMIT 500
-    `).all();
-    res.json({ success: true, users });
+  app.get('/api/admin/users',requireAdmin,(req,res)=>{
+    const q=String(req.query.search||'').trim().slice(0,100), like='%'+q+'%';
+    const users=db.prepare(\`SELECT u.id,u.name,u.email,u.phone,u.email_verified emailVerified,u.status,u.created_at createdAt,COUNT(w.id) websiteCount FROM users u LEFT JOIN websites w ON w.user_id=u.id WHERE (?='' OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?) GROUP BY u.id ORDER BY u.created_at DESC LIMIT 500\`).all(q,like,like,like);
+    res.json({success:true,users});
   });
-
-  app.get('/api/admin/websites', requireAdmin, (_req, res) => {
-    const websites = db.prepare(`
-      SELECT w.id, w.subdomain, w.visibility, w.status, w.created_at AS createdAt,
-        u.name AS ownerName, u.email AS ownerEmail,
-        COUNT(v.id) AS deploymentCount,
-        COALESCE(SUM(v.storage_bytes), 0) AS storageBytes
-      FROM websites w
-      JOIN users u ON u.id = w.user_id
-      LEFT JOIN website_versions v ON v.website_id = w.id
-      GROUP BY w.id ORDER BY w.created_at DESC LIMIT 500
-    `).all();
-    res.json({ success: true, websites });
+  app.get('/api/admin/users/:id',requireAdmin,(req,res)=>{
+    const id=parseId(req.params.id,'user ID'), user=db.prepare('SELECT id,name,email,phone,email_verified emailVerified,status,created_at createdAt,updated_at updatedAt FROM users WHERE id=?').get(id);
+    if(!user)return res.status(404).json({success:false,error:{code:'USER_NOT_FOUND',message:'Customer not found.'}});
+    const websites=db.prepare(\`SELECT w.id,w.subdomain,w.visibility,w.status,w.created_at createdAt,COUNT(v.id) deploymentCount,COALESCE(SUM(v.storage_bytes),0) storageBytes FROM websites w LEFT JOIN website_versions v ON v.website_id=w.id WHERE w.user_id=? GROUP BY w.id ORDER BY w.created_at DESC\`).all(id);
+    res.json({success:true,user,websites});
   });
-
+  app.patch('/api/admin/users/:id/status',requireAdmin,(req,res)=>{
+    const id=parseId(req.params.id,'user ID'), status=req.body&&req.body.status;
+    if(!['active','suspended'].includes(status))return res.status(400).json({success:false,error:{code:'INVALID_INPUT',message:'Status must be active or suspended.'}});
+    const r=db.prepare('UPDATE users SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,id);
+    if(!r.changes)return res.status(404).json({success:false,error:{code:'USER_NOT_FOUND',message:'Customer not found.'}});
+    logAdmin('customer_status_changed','user',id,{status});res.json({success:true,status});
+  });
+  app.delete('/api/admin/users/:id',requireAdmin,async(req,res,next)=>{
+    const id=parseId(req.params.id,'user ID'), user=db.prepare('SELECT id,email FROM users WHERE id=?').get(id);
+    if(!user)return res.status(404).json({success:false,error:{code:'USER_NOT_FOUND',message:'Customer not found.'}});
+    const ids=db.prepare('SELECT id FROM websites WHERE user_id=?').all(id).map(x=>x.id), moved=[];
+    try{
+      for(const wid of ids){const source=path.join(sitesRoot,String(wid)), tomb=path.join(sitesRoot,\`.admin-deleted-\${wid}-\${randomUUID()}\`);const st=await fs.promises.lstat(source).catch(e=>e.code==='ENOENT'?null:Promise.reject(e));if(st){await fs.promises.rename(source,tomb);moved.push({source,tomb});}}
+      const result=db.prepare('DELETE FROM users WHERE id=?').run(id);if(result.changes!==1)throw new Error('Customer deletion failed.');
+      for(const x of moved)await fs.promises.rm(x.tomb,{recursive:true,force:true});
+      logAdmin('customer_deleted','user',id,{email:user.email,websiteCount:ids.length});res.json({success:true,deletedWebsites:ids.length});
+    }catch(e){for(const x of moved.reverse())await fs.promises.rename(x.tomb,x.source).catch(()=>{});next(e);}
+  });
+  app.get('/api/admin/websites',requireAdmin,(_req,res)=>{
+    const websites=db.prepare(\`SELECT w.id,w.subdomain,w.visibility,w.status,w.created_at createdAt,u.id ownerId,u.name ownerName,u.email ownerEmail,u.phone ownerPhone,COUNT(v.id) deploymentCount,COALESCE(SUM(v.storage_bytes),0) storageBytes FROM websites w JOIN users u ON u.id=w.user_id LEFT JOIN website_versions v ON v.website_id=w.id GROUP BY w.id ORDER BY w.created_at DESC LIMIT 500\`).all();
+    res.json({success:true,websites});
+  });
+  app.patch('/api/admin/websites/:id/status',requireAdmin,(req,res)=>{
+    const id=parseId(req.params.id,'website ID'), status=req.body&&req.body.status;
+    if(!['active','suspended'].includes(status))return res.status(400).json({success:false,error:{code:'INVALID_INPUT',message:'Status must be active or suspended.'}});
+    const r=db.prepare('UPDATE websites SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,id);
+    if(!r.changes)return res.status(404).json({success:false,error:{code:'WEBSITE_NOT_FOUND',message:'Website not found.'}});
+    logAdmin('website_status_changed','website',id,{status});res.json({success:true,status});
+  });
+  app.delete('/api/admin/websites/:id',requireAdmin,async(req,res,next)=>{
+    const id=parseId(req.params.id,'website ID'), site=db.prepare('SELECT subdomain FROM websites WHERE id=?').get(id);
+    if(!site)return res.status(404).json({success:false,error:{code:'WEBSITE_NOT_FOUND',message:'Website not found.'}});
+    const source=path.join(sitesRoot,String(id)), tomb=path.join(sitesRoot,\`.admin-deleted-\${id}-\${randomUUID()}\`);
+    try{const st=await fs.promises.lstat(source).catch(e=>e.code==='ENOENT'?null:Promise.reject(e));if(st)await fs.promises.rename(source,tomb);
+      try{db.prepare('DELETE FROM websites WHERE id=?').run(id);}catch(e){if(st)await fs.promises.rename(tomb,source).catch(()=>{});throw e;}
+      if(st)await fs.promises.rm(tomb,{recursive:true,force:true});logAdmin('website_deleted','website',id,{subdomain:site.subdomain});res.json({success:true});
+    }catch(e){next(e);}
+  });
+  app.get('/api/admin/activity',requireAdmin,(_req,res)=>{
+    res.json({success:true,activity:db.prepare('SELECT id,action,target_type targetType,target_id targetId,details,created_at createdAt FROM admin_activity ORDER BY id DESC LIMIT 100').all()});
+  });
 
   function checkAuthOrigin(req) {
     const origin = req.headers.origin;
