@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123d2d">
+  <meta name="robots" content="noindex,nofollow">
+  <title>HostKashmir — Admin</title>
+  <style>
+    :root{color-scheme:light;--green:#123d2d;--accent:#176b48;--gold:#d99a35;--bg:#f5f8f5;--line:#e2e9e3;--muted:#718078}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#17251d;font:15px/1.5 "DM Sans",Arial,sans-serif}
+    button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
+    .top{height:72px;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 max(22px,calc((100vw - 1180px)/2));}
+    .brand{font-size:20px;font-weight:800;letter-spacing:-.5px}.brand span{color:#e8b65d}.tag{font-size:11px;letter-spacing:1.5px;color:#c8d9ce;margin-left:12px}
+    .top button{border:1px solid #6d8979;color:#fff;background:transparent;border-radius:9px;padding:9px 14px}
+    main{max-width:1180px;margin:38px auto;padding:0 22px}.eyebrow{font-size:11px;letter-spacing:1.6px;color:var(--accent);font-weight:800}
+    h1{font-size:32px;letter-spacing:-1px;margin:6px 0}.muted{color:var(--muted)}.intro{margin-bottom:26px}
+    .login-wrap{min-height:calc(100vh - 150px);display:grid;place-items:center}.login{width:min(420px,100%);background:#fff;border:1px solid var(--line);border-radius:18px;padding:34px;box-shadow:0 16px 45px #123d2d12}
+    .login h1{font-size:27px}.login label{display:block;font-weight:700;margin:22px 0 8px}.login input{width:100%;padding:13px;border:1px solid #d8e2da;border-radius:9px}
+    .primary{border:0;background:var(--accent);color:#fff;border-radius:9px;padding:13px 18px;font-weight:700}.login .primary{width:100%;margin-top:18px}
+    .message{min-height:22px;color:#a23c32;font-size:13px;margin:12px 0 0}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:26px 0}
+    .stat,.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
+    .stat .label{color:var(--muted);font-size:13px}.stat strong{display:block;font-size:31px;letter-spacing:-1px;margin-top:8px}
+    .panel{margin:18px 0;overflow:hidden}.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.panel h2{font-size:18px;margin:0}
+    .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid #edf1ed;font-size:13px}th{color:var(--muted);font-weight:700;background:#fafcfa}
+    .pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#e9f4ec;color:#176b48;font-size:11px;font-weight:700}.pill.suspended{background:#fbeceb;color:#a23c32}
+    .empty{padding:22px;color:var(--muted);text-align:center}.loading{color:var(--muted)}
+    @media(max-width:760px){main{margin:24px auto}.stats{grid-template-columns:repeat(2,1fr)}.top{padding:0 16px}.tag{display:none}}
+    @media(max-width:420px){.stats{grid-template-columns:1fr 1fr;gap:9px}.stat{padding:14px}.stat strong{font-size:25px}.login{padding:25px}}
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div><span class="brand">HostKashmir<span>.</span></span><span class="tag">ADMIN CONSOLE</span></div>
+    <button id="logout" class="hidden" type="button">Sign out</button>
+  </header>
+  <main>
+    <section id="loginView" class="login-wrap">
+      <form id="loginForm" class="login">
+        <div class="eyebrow">RESTRICTED ACCESS</div>
+        <h1>Administrator sign in</h1>
+        <p class="muted">Sign in to manage and monitor HostKashmir.</p>
+        <label for="password">Admin password</label>
+        <input id="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="Enter admin password">
+        <button class="primary" id="loginButton" type="submit">Sign in securely</button>
+        <p id="loginMessage" class="message" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="dashboardView" class="hidden">
+      <div class="intro"><div class="eyebrow">HOSTKASHMIR CONTROL CENTER</div><h1>Admin dashboard</h1><p class="muted">Overview of customers, websites and platform usage.</p></div>
+      <div class="stats">
+        <article class="stat"><div class="label">Total customers</div><strong id="usersTotal">—</strong><span class="muted" id="usersActive">Loading…</span></article>
+        <article class="stat"><div class="label">Total websites</div><strong id="sitesTotal">—</strong><span class="muted" id="sitesActive">Loading…</span></article>
+        <article class="stat"><div class="label">Deployments</div><strong id="deploymentsTotal">—</strong><span class="muted">Published versions</span></article>
+        <article class="stat"><div class="label">Stored website data</div><strong id="storageTotal">—</strong><span class="muted">Across all deployments</span></article>
+      </div>
+      <section class="panel">
+        <div class="panel-head"><h2>Customers</h2><span class="muted" id="userCount"></span></div>
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Websites</th><th>Status</th><th>Joined</th></tr></thead><tbody id="usersTable"><tr><td colspan="5" class="empty">Loading customers…</td></tr></tbody></table></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Websites</h2><span class="muted" id="siteCount"></span></div>
+        <div class="table-wrap"><table><thead><tr><th>Website</th><th>Owner</th><th>Visibility</th><th>Deployments</th><th>Storage</th><th>Status</th></tr></thead><tbody id="sitesTable"><tr><td colspan="6" class="empty">Loading websites…</td></tr></tbody></table></div>
+      </section>
+    </section>
+  </main>
+<script>
+(() => {
+  const $=s=>document.querySelector(s);
+  const loginView=$('#loginView'),dashboardView=$('#dashboardView'),logout=$('#logout');
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const bytes=n=>{n=Number(n)||0;if(n<1024)return n+' B';if(n<1048576)return(n/1024).toFixed(1)+' KB';if(n<1073741824)return(n/1048576).toFixed(1)+' MB';return(n/1073741824).toFixed(2)+' GB'};
+  const date=v=>v?new Date(String(v).replace(' ','T')+'Z').toLocaleDateString():'—';
+  async function api(url,options={}){const r=await fetch(url,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error?.message||'Request failed');return d}
+  function showDashboard(on){loginView.classList.toggle('hidden',on);dashboardView.classList.toggle('hidden',!on);logout.classList.toggle('hidden',!on)}
+  async function load(){const [overview,users,sites]=await Promise.all([api('/api/admin/overview'),api('/api/admin/users'),api('/api/admin/websites')]);const o=overview.overview;
+    $('#usersTotal').textContent=o.users.total||0;$('#usersActive').textContent=(o.users.active||0)+' active · '+(o.users.suspended||0)+' suspended';
+    $('#sitesTotal').textContent=o.websites.total||0;$('#sitesActive').textContent=(o.websites.active||0)+' active · '+(o.websites.suspended||0)+' suspended';
+    $('#deploymentsTotal').textContent=o.deployments.total||0;$('#storageTotal').textContent=bytes(o.deployments.storageBytes);
+    $('#userCount').textContent=users.users.length+' shown';$('#siteCount').textContent=sites.websites.length+' shown';
+    $('#usersTable').innerHTML=users.users.length?users.users.map(u=>'<tr><td>'+esc(u.name||'—')+'</td><td>'+esc(u.email)+'</td><td>'+u.websiteCount+'</td><td><span class="pill '+(u.status==='active'?'':'suspended')+'">'+esc(u.status)+'</span></td><td>'+date(u.createdAt)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">No customers yet.</td></tr>';
+    $('#sitesTable').innerHTML=sites.websites.length?sites.websites.map(s=>'<tr><td>'+esc(s.subdomain)+'.hostkashmir.gulfvs.com</td><td>'+esc(s.ownerName||s.ownerEmail)+'</td><td>'+esc(s.visibility)+'</td><td>'+s.deploymentCount+'</td><td>'+bytes(s.storageBytes)+'</td><td><span class="pill '+(s.status==='active'?'':'suspended')+'">'+esc(s.status)+'</span></td></tr>').join(''):'<tr><td colspan="6" class="empty">No websites yet.</td></tr>';
+    showDashboard(true);
+  }
+  $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const b=$('#loginButton');b.disabled=true;$('#loginMessage').textContent='Checking credentials…';try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('#password').value})});$('#password').value='';await load()}catch(err){$('#loginMessage').textContent=err.message}finally{b.disabled=false}});
+  logout.addEventListener('click',async()=>{try{await api('/api/admin/logout',{method:'POST',body:'{}'})}catch{}showDashboard(false)});
+  api('/api/admin/me').then(load).catch(()=>showDashboard(false));
+})();
+</script>
+</body>
+</html>
