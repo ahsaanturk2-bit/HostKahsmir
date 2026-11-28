@@ -179,15 +179,10 @@ function createAuth(db) {
       );
     }
 
-    const existingUser = db.prepare(
-      'SELECT name FROM users WHERE email = ?'
-    ).get(email);
-
     return {
       success: true,
       message: 'If the address can receive email, a verification code has been sent.',
-      expiresInSeconds: OTP_TTL_MS / 1000,
-      needsName: !existingUser || !existingUser.name
+      expiresInSeconds: OTP_TTL_MS / 1000
     };
   }
 
