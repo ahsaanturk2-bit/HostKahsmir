@@ -333,7 +333,7 @@ function createAuth(db) {
     }
 
     const user = db.prepare(`
-      SELECT u.id, u.email, u.name, u.email_verified, u.status, s.expires_at
+      SELECT u.id, u.email, u.name, u.phone, u.email_verified, u.status, s.expires_at
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ?
@@ -347,21 +347,22 @@ function createAuth(db) {
       id: user.id,
       email: user.email,
       name: user.name,
+      phone: user.phone || '',
       emailVerified: true
     };
   }
 
-  function updateName(req, value) {
+  function updateProfile(req, value, phoneValue) {
     const name = validateName(value);
+    const phone = typeof phoneValue === 'string' ? phoneValue.trim() : '';
+    if (phone.length > 30 || (phone && !/^\+?[0-9 ()-]{7,30}$/.test(phone))) {
+      throw new AuthError(400, 'INVALID_PHONE', 'Enter a valid phone number or leave it blank.');
+    }
     const user = currentUser(req);
-
     db.prepare(`
-      UPDATE users
-      SET name = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(name, user.id);
-
-    return { ...user, name };
+      UPDATE users SET name = ?, phone = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(name, phone || null, user.id);
+    return { ...user, name, phone };
   }
 
   function logout(req) {
@@ -377,7 +378,7 @@ function createAuth(db) {
     verifyOtp,
     authenticate,
     currentUser,
-    updateName,
+    updateProfile,
     logout,
     AuthError
   };
