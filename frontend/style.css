@@ -1746,3 +1746,28 @@ button:disabled {
     align-items: flex-start;
   }
 }
+
+
+/* Profile editing and native hidden-state support */
+[hidden] {
+  display: none !important;
+}
+
+.profile-form {
+  max-width: 430px;
+  margin: 22px 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fbfdfb;
+}
+
+.profile-form .form-group {
+  margin: 12px 0;
+}
+
+.profile-form input[readonly] {
+  background: #f1f4f1;
+  color: #7c8980;
+  cursor: not-allowed;
+}
