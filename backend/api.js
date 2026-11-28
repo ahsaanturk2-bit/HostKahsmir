@@ -112,10 +112,10 @@ function createApp(options = {}) {
   const adminSessions = new Map();
   const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
   const sitesRoot = path.resolve(__dirname, '../data/sites');
-  db.exec(\`
+  db.exec(`
     CREATE TABLE IF NOT EXISTS admin_credentials (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, password_hash TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS admin_activity (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT, target_id INTEGER, details TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-  \`);
+  `);
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'phone')) db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
   if (!db.prepare('SELECT id FROM admin_credentials WHERE id=1').get() && process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length >= 16) {
     const salt = randomBytes(16).toString('hex');
@@ -142,7 +142,7 @@ function createApp(options = {}) {
   function issueAdminSession(res){
     const token=randomBytes(32).toString('base64url'), expiresAt=Date.now()+ADMIN_SESSION_TTL_MS;
     adminSessions.set(createHash('sha256').update(token).digest('hex'),{expiresAt});
-    res.setHeader('Set-Cookie',\`hk_admin_session=\${encodeURIComponent(token)}; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Expires=\${new Date(expiresAt).toUTCString()}\`);
+    res.setHeader('Set-Cookie',`hk_admin_session=${encodeURIComponent(token)}; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Expires=${new Date(expiresAt).toUTCString()}`);
     return expiresAt;
   }
   const adminLoginLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:'draft-8',legacyHeaders:false});
@@ -174,20 +174,20 @@ function createApp(options = {}) {
     res.json({success:true,message:'Password changed. Sign in again.'});
   });
   app.get('/api/admin/overview',requireAdmin,(_req,res)=>{
-    const users=db.prepare(\`SELECT COUNT(*) total,SUM(status='active') active,SUM(status='suspended') suspended FROM users\`).get();
-    const websites=db.prepare(\`SELECT COUNT(*) total,SUM(status='active') active,SUM(status='suspended') suspended FROM websites\`).get();
+    const users=db.prepare(`SELECT COUNT(*) total,SUM(status='active') active,SUM(status='suspended') suspended FROM users`).get();
+    const websites=db.prepare(`SELECT COUNT(*) total,SUM(status='active') active,SUM(status='suspended') suspended FROM websites`).get();
     const deployments=db.prepare('SELECT COUNT(*) total,COALESCE(SUM(storage_bytes),0) storageBytes FROM website_versions').get();
     res.json({success:true,overview:{users,websites,deployments}});
   });
   app.get('/api/admin/users',requireAdmin,(req,res)=>{
     const q=String(req.query.search||'').trim().slice(0,100), like='%'+q+'%';
-    const users=db.prepare(\`SELECT u.id,u.name,u.email,u.phone,u.email_verified emailVerified,u.status,u.created_at createdAt,COUNT(w.id) websiteCount FROM users u LEFT JOIN websites w ON w.user_id=u.id WHERE (?='' OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?) GROUP BY u.id ORDER BY u.created_at DESC LIMIT 500\`).all(q,like,like,like);
+    const users=db.prepare(`SELECT u.id,u.name,u.email,u.phone,u.email_verified emailVerified,u.status,u.created_at createdAt,COUNT(w.id) websiteCount FROM users u LEFT JOIN websites w ON w.user_id=u.id WHERE (?='' OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?) GROUP BY u.id ORDER BY u.created_at DESC LIMIT 500`).all(q,like,like,like);
     res.json({success:true,users});
   });
   app.get('/api/admin/users/:id',requireAdmin,(req,res)=>{
     const id=parseId(req.params.id,'user ID'), user=db.prepare('SELECT id,name,email,phone,email_verified emailVerified,status,created_at createdAt,updated_at updatedAt FROM users WHERE id=?').get(id);
     if(!user)return res.status(404).json({success:false,error:{code:'USER_NOT_FOUND',message:'Customer not found.'}});
-    const websites=db.prepare(\`SELECT w.id,w.subdomain,w.visibility,w.status,w.created_at createdAt,COUNT(v.id) deploymentCount,COALESCE(SUM(v.storage_bytes),0) storageBytes FROM websites w LEFT JOIN website_versions v ON v.website_id=w.id WHERE w.user_id=? GROUP BY w.id ORDER BY w.created_at DESC\`).all(id);
+    const websites=db.prepare(`SELECT w.id,w.subdomain,w.visibility,w.status,w.created_at createdAt,COUNT(v.id) deploymentCount,COALESCE(SUM(v.storage_bytes),0) storageBytes FROM websites w LEFT JOIN website_versions v ON v.website_id=w.id WHERE w.user_id=? GROUP BY w.id ORDER BY w.created_at DESC`).all(id);
     res.json({success:true,user,websites});
   });
   app.patch('/api/admin/users/:id/profile',requireAdmin,(req,res)=>{
@@ -212,14 +212,14 @@ function createApp(options = {}) {
     if(!user)return res.status(404).json({success:false,error:{code:'USER_NOT_FOUND',message:'Customer not found.'}});
     const ids=db.prepare('SELECT id FROM websites WHERE user_id=?').all(id).map(x=>x.id), moved=[];
     try{
-      for(const wid of ids){const source=path.join(sitesRoot,String(wid)), tomb=path.join(sitesRoot,\`.admin-deleted-\${wid}-\${randomUUID()}\`);const st=await fs.promises.lstat(source).catch(e=>e.code==='ENOENT'?null:Promise.reject(e));if(st){await fs.promises.rename(source,tomb);moved.push({source,tomb});}}
+      for(const wid of ids){const source=path.join(sitesRoot,String(wid)), tomb=path.join(sitesRoot,`.admin-deleted-${wid}-${randomUUID()}`);const st=await fs.promises.lstat(source).catch(e=>e.code==='ENOENT'?null:Promise.reject(e));if(st){await fs.promises.rename(source,tomb);moved.push({source,tomb});}}
       const result=db.prepare('DELETE FROM users WHERE id=?').run(id);if(result.changes!==1)throw new Error('Customer deletion failed.');
       for(const x of moved)await fs.promises.rm(x.tomb,{recursive:true,force:true});
       logAdmin('customer_deleted','user',id,{email:user.email,websiteCount:ids.length});res.json({success:true,deletedWebsites:ids.length});
     }catch(e){for(const x of moved.reverse())await fs.promises.rename(x.tomb,x.source).catch(()=>{});next(e);}
   });
   app.get('/api/admin/websites',requireAdmin,(_req,res)=>{
-    const websites=db.prepare(\`SELECT w.id,w.subdomain,w.visibility,w.status,w.created_at createdAt,u.id ownerId,u.name ownerName,u.email ownerEmail,u.phone ownerPhone,COUNT(v.id) deploymentCount,COALESCE(SUM(v.storage_bytes),0) storageBytes FROM websites w JOIN users u ON u.id=w.user_id LEFT JOIN website_versions v ON v.website_id=w.id GROUP BY w.id ORDER BY w.created_at DESC LIMIT 500\`).all();
+    const websites=db.prepare(`SELECT w.id,w.subdomain,w.visibility,w.status,w.created_at createdAt,u.id ownerId,u.name ownerName,u.email ownerEmail,u.phone ownerPhone,COUNT(v.id) deploymentCount,COALESCE(SUM(v.storage_bytes),0) storageBytes FROM websites w JOIN users u ON u.id=w.user_id LEFT JOIN website_versions v ON v.website_id=w.id GROUP BY w.id ORDER BY w.created_at DESC LIMIT 500`).all();
     res.json({success:true,websites});
   });
   app.patch('/api/admin/websites/:id/status',requireAdmin,(req,res)=>{
@@ -232,7 +232,7 @@ function createApp(options = {}) {
   app.delete('/api/admin/websites/:id',requireAdmin,async(req,res,next)=>{
     const id=parseId(req.params.id,'website ID'), site=db.prepare('SELECT subdomain FROM websites WHERE id=?').get(id);
     if(!site)return res.status(404).json({success:false,error:{code:'WEBSITE_NOT_FOUND',message:'Website not found.'}});
-    const source=path.join(sitesRoot,String(id)), tomb=path.join(sitesRoot,\`.admin-deleted-\${id}-\${randomUUID()}\`);
+    const source=path.join(sitesRoot,String(id)), tomb=path.join(sitesRoot,`.admin-deleted-${id}-${randomUUID()}`);
     try{const st=await fs.promises.lstat(source).catch(e=>e.code==='ENOENT'?null:Promise.reject(e));if(st)await fs.promises.rename(source,tomb);
       try{db.prepare('DELETE FROM websites WHERE id=?').run(id);}catch(e){if(st)await fs.promises.rename(tomb,source).catch(()=>{});throw e;}
       if(st)await fs.promises.rm(tomb,{recursive:true,force:true});logAdmin('website_deleted','website',id,{subdomain:site.subdomain});res.json({success:true});
