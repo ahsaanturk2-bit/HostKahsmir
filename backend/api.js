@@ -135,7 +135,8 @@ function createApp(options = {}) {
 
       const result = auth.verifyOtp(
         req.body && req.body.email,
-        req.body && req.body.code
+        req.body && req.body.code,
+        req.body && req.body.name
       );
 
       res.setHeader(
@@ -144,6 +145,20 @@ function createApp(options = {}) {
       );
 
       res.json({ success: true, user: result.user });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch('/api/auth/profile', (req, res, next) => {
+    try {
+      checkAuthOrigin(req);
+      if (!auth) {
+        throw new ApiError(503, 'AUTHENTICATION_NOT_CONFIGURED',
+          'Authentication is not configured.');
+      }
+      const user = auth.updateName(req, req.body && req.body.name);
+      res.json({ success: true, user });
     } catch (error) {
       next(error);
     }
@@ -208,7 +223,7 @@ function createApp(options = {}) {
         }
 
         const user = db.prepare(`
-          SELECT id, email, email_verified, status
+          SELECT id, email, name, email_verified, status
           FROM users
           WHERE id = ?
         `).get(userId);
@@ -439,7 +454,7 @@ function createApp(options = {}) {
     }
 
     if (error && error.status && error.code &&
-        ['INVALID_EMAIL', 'OTP_COOLDOWN', 'INVALID_INPUT',
+        ['INVALID_EMAIL', 'OTP_COOLDOWN', 'INVALID_INPUT', 'NAME_REQUIRED', 'INVALID_NAME',
          'INVALID_OR_EXPIRED_CODE', 'ACCOUNT_SUSPENDED',
          'EMAIL_DELIVERY_NOT_CONFIGURED', 'EMAIL_DELIVERY_FAILED'].includes(error.code)) {
       return res.status(error.status).json({
