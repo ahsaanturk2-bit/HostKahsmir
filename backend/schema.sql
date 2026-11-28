@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    name TEXT,
     email_verified INTEGER NOT NULL DEFAULT 0
         CHECK(email_verified IN (0, 1)),
     status TEXT NOT NULL DEFAULT 'active'
