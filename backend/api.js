@@ -298,7 +298,7 @@ function createApp(options = {}) {
         throw new ApiError(503, 'AUTHENTICATION_NOT_CONFIGURED',
           'Authentication is not configured.');
       }
-      const user = auth.updateName(req, req.body && req.body.name);
+      const user = auth.updateProfile(req, req.body && req.body.name, req.body && req.body.phone);
       res.json({ success: true, user });
     } catch (error) {
       next(error);
@@ -595,7 +595,7 @@ function createApp(options = {}) {
     }
 
     if (error && error.status && error.code &&
-        ['INVALID_EMAIL', 'OTP_COOLDOWN', 'INVALID_INPUT', 'NAME_REQUIRED', 'INVALID_NAME',
+        ['INVALID_EMAIL', 'OTP_COOLDOWN', 'INVALID_INPUT', 'NAME_REQUIRED', 'INVALID_NAME', 'INVALID_PHONE',
          'INVALID_OR_EXPIRED_CODE', 'ACCOUNT_SUSPENDED',
          'EMAIL_DELIVERY_NOT_CONFIGURED', 'EMAIL_DELIVERY_FAILED'].includes(error.code)) {
       return res.status(error.status).json({
