@@ -64,3 +64,32 @@ jobs:
           curl --fail --silent --show-error --connect-timeout 8 --max-time 15 --retry 2 "$base/" -o /tmp/hostkashmir-home.html
           grep -qi 'HostKashmir' /tmp/hostkashmir-home.html
           curl --fail --silent --show-error --connect-timeout 8 --max-time 15 --retry 2 "$base/api/health" | jq -e '.success == true and .status == "healthy"'
+
+      - name: Diagnose public HTTPS failure on the existing OCI host
+        if: ${{ failure() && github.event_name == 'push' && github.ref == 'refs/heads/redesign/professional-platform' }}
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.OCI_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$d/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
+          if getent ahostsv4 hostkashmir.gulfvs.com | awk '{print $1}' | grep -Fxq "$OCI_HOST"; then
+            echo 'Public IPv4 DNS matches the configured SSH address.'
+          else
+            echo 'Public IPv4 DNS does not directly match the configured SSH address (a proxy or hostname could explain this).'
+          fi
+          ssh -i "$d/key" -o "UserKnownHostsFile=$d/known_hosts" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$OCI_USER@$OCI_HOST" 'bash -s' <<'REMOTE'
+          set -u
+          printf 'HostKashmir service: '; systemctl is-active hostkashmir || true
+          printf 'Nginx service: '; systemctl is-active nginx || true
+          printf 'Local API: '; curl --fail --silent --show-error --max-time 8 -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:3000/api/health || true
+          printf 'Local Nginx HTTPS: '; curl --fail --silent --show-error --max-time 8 --resolve hostkashmir.gulfvs.com:443:127.0.0.1 -o /dev/null -w 'HTTP %{http_code}\n' https://hostkashmir.gulfvs.com/api/health || true
+          REMOTE
