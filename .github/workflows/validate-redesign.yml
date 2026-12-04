@@ -1,0 +1,107 @@
+name: Validate HostKashmir redesign
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - ".github/workflows/validate-redesign.yml"
+  push:
+    branches: ["redesign/professional-platform"]
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - ".github/workflows/validate-redesign.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-redesign-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  syntax:
+    name: JavaScript syntax and dependency integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Check customer frontend JavaScript
+        run: node --check frontend/app.js
+
+      - name: Check backend JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            node --check "$file"
+          done < <(find backend -maxdepth 1 -type f -name '*.js' -print0)
+
+  live-baseline:
+    name: Verify the existing public OCI endpoint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the production homepage and API without changing data
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://hostkashmir.gulfvs.com
+          curl --fail --silent --show-error --connect-timeout 8 --max-time 15 --retry 2 "$base/" -o /tmp/hostkashmir-home.html
+          grep -qi 'HostKashmir' /tmp/hostkashmir-home.html
+          curl --fail --silent --show-error --connect-timeout 8 --max-time 15 --retry 2 "$base/api/health" | jq -e '.success == true and .status == "healthy"'
+
+      - name: Diagnose public HTTPS failure on the existing OCI host
+        if: ${{ failure() && github.event_name == 'push' && github.ref == 'refs/heads/redesign/professional-platform' }}
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.OCI_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$d/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$d/known_hosts"
+          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
+          if getent ahostsv4 hostkashmir.gulfvs.com | awk '{print $1}' | grep -Fxq "$OCI_HOST"; then
+            echo 'Public IPv4 DNS matches the configured SSH address.'
+          else
+            echo 'Public IPv4 DNS does not directly match the configured SSH address (a proxy or hostname could explain this).'
+          fi
+          origin="$(getent ahostsv4 "$OCI_HOST" | awk 'NR == 1 {print $1}')"
+          if [ -n "$origin" ]; then
+            echo "::add-mask::$origin"
+            public_v4="$(getent ahostsv4 hostkashmir.gulfvs.com | awk 'NR == 1 {print $1}' || true)"
+            if [ "$origin" = "$public_v4" ]; then
+              echo 'Public IPv4 resolves to the OCI origin.'
+            else
+              echo 'Public IPv4 does not resolve directly to the OCI origin.'
+            fi
+            printf 'Direct OCI HTTPS with the correct hostname: '
+            curl --fail --silent --show-error --max-time 10 --resolve "hostkashmir.gulfvs.com:443:$origin" -o /dev/null -w 'HTTP %{http_code}\n' https://hostkashmir.gulfvs.com/api/health || true
+          fi
+          ssh -i "$d/key" -o "UserKnownHostsFile=$d/known_hosts" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$OCI_USER@$OCI_HOST" 'bash -s' <<'REMOTE'
+          set -u
+          printf 'HostKashmir service: '; systemctl is-active hostkashmir || true
+          printf 'Nginx service: '; systemctl is-active nginx || true
+          printf 'Local API: '; curl --fail --silent --show-error --max-time 8 -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:3000/api/health || true
+          printf 'Local Nginx HTTPS: '; curl --fail --silent --show-error --max-time 8 --resolve hostkashmir.gulfvs.com:443:127.0.0.1 -o /dev/null -w 'HTTP %{http_code}\n' https://hostkashmir.gulfvs.com/api/health || true
+          REMOTE
