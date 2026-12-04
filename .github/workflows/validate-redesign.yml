@@ -86,6 +86,18 @@ jobs:
           else
             echo 'Public IPv4 DNS does not directly match the configured SSH address (a proxy or hostname could explain this).'
           fi
+          origin="$(getent ahostsv4 "$OCI_HOST" | awk 'NR == 1 {print $1}')"
+          if [ -n "$origin" ]; then
+            echo "::add-mask::$origin"
+            public_v4="$(getent ahostsv4 hostkashmir.gulfvs.com | awk 'NR == 1 {print $1}' || true)"
+            if [ "$origin" = "$public_v4" ]; then
+              echo 'Public IPv4 resolves to the OCI origin.'
+            else
+              echo 'Public IPv4 does not resolve directly to the OCI origin.'
+            fi
+            printf 'Direct OCI HTTPS with the correct hostname: '
+            curl --fail --silent --show-error --max-time 10 --resolve "hostkashmir.gulfvs.com:443:$origin" -o /dev/null -w 'HTTP %{http_code}\n' https://hostkashmir.gulfvs.com/api/health || true
+          fi
           ssh -i "$d/key" -o "UserKnownHostsFile=$d/known_hosts" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$OCI_USER@$OCI_HOST" 'bash -s' <<'REMOTE'
           set -u
           printf 'HostKashmir service: '; systemctl is-active hostkashmir || true
